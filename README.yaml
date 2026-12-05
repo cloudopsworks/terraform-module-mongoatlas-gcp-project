@@ -1,3 +1,12 @@
+##
+# (c) 2021-2026
+#     Cloud Ops Works LLC - https://cloudops.works/
+#     Find us on:
+#       GitHub: https://github.com/cloudopsworks
+#       WebSite: https://cloudops.works
+#     Distributed Under Apache v2.0 License
+#
+
 name: Terraform MongoDB Atlas GCP Project Module
 #logo: logo/logo.jpg
 badges:
@@ -18,264 +27,378 @@ copyrights:
 github_repo: cloudopsworks/terraform-module-mongoatlas-gcp-project
 
 description: |-
-  Terraform module that provisions a MongoDB Atlas Project on Google Cloud Platform (GCP), with optional GCP Cloud KMS
-  encryption-at-rest integration. The module follows the CloudOpsWorks hub-spoke architecture, auto-generates
-  resource names from organizational naming conventions, and delegates project-level configuration (alerts, backup
-  compliance, maintenance windows, IP access lists) to the underlying
-  `cloudopsworks/terraform-module-mongoatlas-project` sub-module.
+  Manages a MongoDB Atlas project with optional Google Cloud KMS encryption at rest.
 
-# Introduction to the project
 introduction: |-
-  ## Overview
+  The wrapper delegates Atlas project resources to the generic module. With encryption enabled, it creates a key ring and crypto key and grants the Atlas-managed service account encrypt/decrypt access.
 
-  This module creates and manages a **MongoDB Atlas Project** using GCP as the cloud provider.
-  It integrates with the CloudOpsWorks organizational hierarchy (org unit, environment type, environment name,
-  and spoke) to produce consistent, deterministic resource names across all deployments.
-
-  ### Key capabilities
-
-  | Feature | Description |
-  |---|---|
-  | **Project provisioning** | Creates and configures a MongoDB Atlas project within a target Atlas organization |
-  | **GCP KMS encryption at rest** | Optionally creates a GCP KMS key ring and crypto key, and wires them to the Atlas encryption-at-rest provider |
-  | **Naming conventions** | Auto-derives project names from org/env/spoke/region — no manual naming required |
-  | **Hub-spoke support** | Designed for multi-environment deployments; `is_hub` and `spoke_def` control the topology |
-  | **Import blocks** | Optional OpenTofu import block generation for brown-field adoption of existing Atlas projects |
-  | **Alert & backup compliance** | Delegates alert policies, backup compliance, maintenance windows, and IP access lists to the sub-module |
-
-  ### Architecture
-
-  ```
-  ┌───────────────────────────────────────────────────────────────┐
-  │  terraform-module-mongoatlas-gcp-project (this module)        │
-  │                                                               │
-  │  ┌────────────────────────────────────────────────────────┐   │
-  │  │  google_kms_key_ring       (conditional)               │   │
-  │  │  google_kms_crypto_key     (conditional)               │   │
-  │  │  google_kms_crypto_key_iam_member (conditional)        │   │
-  │  └────────────────────────────────────────────────────────┘   │
-  │                        │                                      │
-  │                        ▼                                      │
-  │  ┌────────────────────────────────────────────────────────┐   │
-  │  │  module "project"                                      │   │
-  │  │  (cloudopsworks/terraform-module-mongoatlas-project)   │   │
-  │  │                                                        │   │
-  │  │  • mongodbatlas_project                                │   │
-  │  │  • mongodbatlas_cloud_provider_access_setup (GCP)      │   │
-  │  │  • mongodbatlas_encryption_at_rest                     │   │
-  │  │  • mongodbatlas_alert_configuration                    │   │
-  │  │  • mongodbatlas_backup_compliance_policy               │   │
-  │  │  • mongodbatlas_maintenance_window                     │   │
-  │  │  • mongodbatlas_project_ip_access_list                 │   │
-  │  └────────────────────────────────────────────────────────┘   │
-  └───────────────────────────────────────────────────────────────┘
-  ```
-
-  ### Naming convention
-
-  Resource names are derived from the organizational context:
-
-  | Token | Source |
-  |---|---|
-  | `org_unit` | `var.org.organization_unit` |
-  | `env_name` | `var.org.environment_name` |
-  | `env_type` | `var.org.environment_type` |
-  | `spoke` | `var.spoke_def` |
-  | `region` | GCP provider region (abbreviated) |
-
-  The resulting `system_name_plain` is `{org_unit}-{env_name}-{env_type}-{region}` and is used as the default
-  Atlas project name unless `var.name` or `var.name_prefix` override it.
-
-  ### GCP KMS encryption at rest
-
-  When `settings.encryption_at_rest.enabled = true`:
-
-  1. A GCP KMS **key ring** is created (name: `mongodbatlas-{system_name}-keyring`).
-  2. A **crypto key** is created inside the ring with `ENCRYPT_DECRYPT` purpose and configurable rotation period.
-  3. The Atlas-generated GCP **service account** (from cloud provider access setup) is granted the
-     `roles/cloudkms.cryptoKeyEncrypterDecrypter` IAM role on the key.
-  4. The current key version resource ID is passed to the Atlas encryption-at-rest provider config.
-
-  > **Important**: The crypto key has `prevent_destroy = true` to protect against accidental key deletion,
-  > which would permanently lock encrypted MongoDB data.
-
-# How to use this project
 usage: |-
-  ## Terragrunt usage
+  From the infrastructure repository, create the unit under its environment,
+  region, and spoke. Set `release_tag` to a published module release.
 
-  The following example shows a typical `terragrunt.hcl` deployment using the `.boilerplate/inputs.yaml`
-  configuration file loaded by the Terragrunt hierarchy.
+  ```sh
+  release_tag=vX.Y.Z
+  mkdir -p prod/us-central1/app/gcp-project
+  cd prod/us-central1/app/gcp-project
+  terragrunt scaffold "github.com/cloudopsworks/terraform-module-mongoatlas-gcp-project?ref=${release_tag}" --root-file-name root.hcl
+  ```
+
+  This example assumes your shared root is named `root.hcl`; use the filename
+  from your own layout. The scaffold reads organization settings from
+  `env-inputs.yaml`, spoke settings from `spoke-inputs.yaml`, and Atlas
+  provider settings under `mongodb_atlas.secrets` in `global-inputs.yaml`.
+  The generated Atlas provider retrieves the credentials from AWS Secrets
+  Manager using the configured role, even for non-AWS deployments. Before
+  planning, provide the hierarchy's input and tag files, export the AWS
+  session credentials used to assume that role, and configure any credentials
+  needed by the deployment's cloud provider. Do not commit credential values.
+
+  Set `organization_id` or `organization_name`. For encryption at rest, enable `settings.encryption_at_rest.enabled` and choose the appropriate Google Cloud KMS location.
+
+  Generated `inputs.yaml` (replace placeholders and uncomment only the
+  options you intend to set):
+
+  ```yaml
+  ##
+  # (c) 2021-2026
+  #     Cloud Ops Works LLC - https://cloudops.works/
+  #     Find us on:
+  #       GitHub: https://github.com/cloudopsworks
+  #       WebSite: https://cloudops.works
+  #     Distributed Under Apache v2.0 License
+  #
+
+  ## Module inputs
+  # This file supplies the unit-specific values used by terragrunt.hcl.
+  # Terragrunt injects is_hub, org, spoke_def and extra_tags separately.
+  # Uncomment only the settings you need.
+  # Keep Atlas credentials out of this file. The generated Atlas provider reads the AWS Secrets Manager configuration
+  # from mongodb_atlas.secrets in global-inputs.yaml and uses the ambient AWS credentials to access it.
+  # For optional encryption, KMS location defaults to the Google provider region when kms_location is omitted. Enable the Cloud KMS API first.
+  #
+
+  ## Module-specific configuration for terraform-module-mongoatlas-gcp-project
+  # -----------------------------------------------------------------------
+  # This file is loaded by terragrunt.hcl as `local.local_vars`.
+  # Only include variables defined in variables-atlas.tf.
+  # DO NOT include: is_hub, spoke_def, org, extra_tags — those are supplied
+  # by the Terragrunt hierarchy automatically.
+  # -----------------------------------------------------------------------
+  #
+
+  ## (Optional) Prefix prepended to the auto-generated project name when `name` is not set.
+  # The resolved project name becomes "{name_prefix}-{org_unit}-{env_name}-{env_type}-{region}".
+  # Default: ""
+  #
+  name_prefix: ""
+
+  ## (Optional) Explicit name for the MongoDB Atlas project.
+  # When set, overrides both `name_prefix` and the auto-generated name.
+  # Default: "" (auto-generated from org context)
+  #
+  name: ""
+
+  ## (Optional) Name of the MongoDB Atlas organization used to look up the org ID.
+  # Used when `organization_id` is not provided.
+  # Default: ""
+  #
+  organization_name: ""
+
+  ## (Optional) Direct MongoDB Atlas organization ID (24-hex-char string, e.g. "64b1a2c3d4e5f60012345678").
+  # Takes precedence over `organization_name` lookup when both are set.
+  # Default: ""
+  #
+  organization_id: ""
+
+  ## (Optional) Generate OpenTofu import blocks for existing Atlas resources.
+  # Set to true for brown-field adoption of pre-existing Atlas projects.
+  # Default: false
+  #
+  generate_import: false
+
+  ## (Optional) Module settings controlling Atlas project features and GCP KMS encryption at rest.
+  # All keys are optional unless noted; omitted keys use Atlas/provider defaults.
+  #
+  settings:
+    ## (Optional) Enable default Atlas alert policies for the project. Omission leaves this setting to Atlas (module default: null).
+    #
+    default_alerts_settings: true
+
+    ## (Optional) Collect database-specific statistics (e.g. collection-level stats). Omission leaves this setting to Atlas (module default: null).
+    #
+    collect_database_specifics_statistics_enabled: true
+
+    ## (Optional) Enable the Atlas Data Explorer UI for this project. Omission leaves this setting to Atlas (module default: null).
+    #
+    data_explorer_enabled: true
+
+    ## (Optional) Allow cluster storage sizes beyond standard Atlas maximums. Omission leaves this setting to Atlas (module default: null).
+    #
+    extended_storage_sizes_enabled: false
+
+    ## (Optional) Enable the Atlas Performance Advisor for query optimization suggestions. Omission leaves this setting to Atlas (module default: null).
+    #
+    performance_advisor_enabled: true
+
+    ## (Optional) Enable the Atlas Schema Advisor for schema improvement suggestions. Omission leaves this setting to Atlas (module default: null).
+    #
+    schema_advisor_enabled: true
+
+    ## (Optional) Backup compliance policy for the project.
+    # See https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/backup_compliance_policy
+    #
+    # backup_compliance:
+      # enabled: false                       # (Optional) Enforce backup compliance policy. Default: false.
+      # authorized_user:
+        # email: ""                          # (Required when enabled) Authorised user email address.
+        # first_name: ""                     # (Required when enabled) Authorised user first name.
+        # last_name: ""                      # (Required when enabled) Authorised user last name.
+      # copy_protection_enabled: false       # (Optional) Prevent backup copy deletion. Default: false.
+      # pit_enabled: false                   # (Optional) Enable Point-in-Time recovery. Default: false.
+      # encryption_at_rest_enabled: false    # (Optional) Require all backups to be encrypted. Default: false.
+      # restore_window_days: 7               # (Optional) Restore window in days. Default: 7.
+      # hourly:
+        # interval: 6                        # (Optional) Snapshot every N hours (1,2,4,6,8,12). Default: 1.
+        # retention_unit: "days"             # (Optional) Retention unit. Values: "days". Default: "days".
+        # retention_value: 2                 # (Optional) Number of units to retain. Default: 1.
+      # daily:
+        # interval: 1                        # (Optional) Must be 1. Default: 1.
+        # retention_unit: "days"             # (Optional) Retention unit. Values: "days". Default: "days".
+        # retention_value: 7                 # (Optional) Number of units to retain. Default: 7.
+      # weekly:
+        # interval: 6                        # (Optional) Day of week (1=Sunday … 7=Saturday). Default: 1.
+        # retention_unit: "weeks"            # (Optional) Retention unit. Values: "weeks". Default: "weeks".
+        # retention_value: 4                 # (Optional) Number of units to retain. Default: 4.
+      # monthly:
+        # interval: 28                       # (Optional) Day of month (1–28). Default: 1.
+        # retention_unit: "months"           # (Optional) Retention unit. Values: "months". Default: "months".
+        # retention_value: 12                # (Optional) Number of units to retain. Default: 12.
+      # yearly:
+        # interval: 1                        # (Optional) Month of year (1–12). Default: 1.
+        # retention_unit: "years"            # (Optional) Retention unit. Values: "years". Default: "years".
+        # retention_value: 2                 # (Optional) Number of units to retain. Default: 2.
+      # on_demand:
+        # interval: 0                        # (Optional) Must be 0. Default: 1.
+        # retention_unit: "days"             # (Optional) Retention unit. Values: "days". Default: "days".
+        # retention_value: 7                 # (Optional) Number of units to retain. Default: 7.
+
+    ## (Optional) Maintenance window configuration.
+    # See https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/maintenance_window
+    #
+    # maintenance:
+      # day_of_week: 7   # (Optional) Day of week for maintenance (1=Monday … 7=Sunday). Default: 7 (Sunday).
+      # hour_of_day: 3   # (Optional) Hour of day UTC for maintenance start (0-23). Default: 3.
+
+    ## (Optional) IP access list entries for the Atlas project.
+    # See https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/project_ip_access_list
+    #
+    # access_list:
+      # - cidr_block: "10.0.0.0/8"    # (Optional) CIDR block to allow. Mutually exclusive with ip_address.
+        # ip_address: ""               # (Optional) Single IP address to allow. Mutually exclusive with cidr_block.
+        # comment: ""                  # (Optional) Human-readable description for this entry.
+
+    ## (Optional) Custom Atlas alert configurations.
+    # See https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/alert_configuration
+    #
+    # alerts:
+      # - event_type: "REPLICATION_OPLOG_WINDOW_RUNNING_OUT"  # (Required) Atlas event type identifier.
+        # enabled: true                                        # (Optional) Enable this alert. Default: true.
+        # notifications:
+          # - type_name: "GROUP"                              # (Required) Notification target type.
+    #
+    ## Values: EMAIL, SMS, GROUP, ORG, TEAM, SLACK,
+    # DATADOG, OPS_GENIE, VICTOR_OPS,
+    # WEBHOOK, MICROSOFT_TEAMS, PAGER_DUTY.
+    #
+            # roles: ["GROUP_OWNER"]                          # (Optional) Project roles to notify.
+            # interval_min: 60                                # (Optional) Re-notification interval (minutes).
+            # delay_min: 0                                    # (Optional) Delay before first notification (minutes).
+            # email_enabled: true                             # (Optional) Send email. Required for PROJECT_OWNER type.
+    #
+    ## Slack-specific:
+    #
+            # api_token: ""                                 # (Optional) Slack API token. Required for SLACK type.
+            # channel_name: ""                              # (Optional) Slack channel. Required for SLACK type.
+    #
+    ## Datadog-specific:
+    #
+            # datadog_api_key: ""                           # (Optional) Datadog API key. Required for DATADOG type.
+            # datadog_region: "US"                          # (Optional) Values: "US", "EU". Required for DATADOG type.
+    #
+    ## PagerDuty-specific:
+    #
+            # service_key: ""                               # (Optional) Service key. Required for PAGER_DUTY type.
+    #
+    ## OpsGenie-specific:
+    #
+            # ops_genie_api_key: ""                         # (Optional) API key. Required for OPS_GENIE type.
+            # ops_genie_region: "US"                        # (Optional) Values: "US", "EU".
+    #
+    ## VictorOps-specific:
+    #
+            # victor_ops_api_key: ""                        # (Optional) API key. Required for VICTOR_OPS type.
+            # victor_ops_routing_key: ""                    # (Optional) Routing key.
+    #
+    ## Webhook-specific:
+    #
+            # webhook_url: ""                               # (Optional) Webhook URL. Required for WEBHOOK type.
+            # webhook_secret: ""                            # (Optional) HMAC secret. Required for WEBHOOK type.
+    #
+    ## Microsoft Teams-specific:
+    #
+            # microsoft_teams_webhook_url: ""               # (Optional) Webhook URL. Required for MICROSOFT_TEAMS type.
+        # threshold_config:
+          # operator: "LESS_THAN"                            # (Optional) Values: GREATER_THAN, LESS_THAN.
+          # threshold: 1                                     # (Optional) Numeric threshold value.
+          # units: "HOURS"                                   # (Optional) Threshold units (e.g. HOURS, DAYS, MEGABYTES).
+        # metric_threshold_config:                         # Use instead of threshold_config for metric-based alerts.
+          # metric_name: ""                                # (Optional) Atlas metric name.
+          # operator: "GREATER_THAN"                       # (Optional) Values: GREATER_THAN, LESS_THAN.
+          # threshold: 0                                   # (Optional) Numeric threshold.
+          # units: ""                                      # (Optional) Metric units.
+          # mode: "AVERAGE"                                # (Optional) Values: AVERAGE, TOTAL, MAXIMUM, MINIMUM.
+        # matchers:
+          # - field_name: "TYPE_NAME"                      # (Optional) Values: TYPE_NAME, HOSTNAME, PORT,
+    #
+    ## #   HOSTNAME_AND_PORT, REPLICA_SET_NAME,
+    # #   SHARD_NAME, CLUSTER_NAME.
+    #
+            # operator: "EQUALS"                           # (Optional) Values: EQUALS, NOT_EQUALS, CONTAINS,
+    #
+    ## #   NOT_CONTAINS, STARTS_WITH, ENDS_WITH, REGEX.
+    #
+            # value: ""                                    # (Optional) Value to match.
+
+    ## (Optional) GCP Cloud KMS encryption at rest configuration.
+    # When enabled, a GCP KMS key ring and crypto key are created and linked to the Atlas project.
+    # Note: The Atlas-generated GCP service account is automatically granted
+    # roles/cloudkms.cryptoKeyEncrypterDecrypter on the created key.
+    #
+    encryption_at_rest:
+      ## (Optional) Enable GCP KMS encryption at rest for this Atlas project. Default: false.
+      #
+      enabled: false
+
+      ## (Optional) GCP KMS key ring name.
+      # Omit this key to generate the name; "mongodbatlas-{org_unit}-{env_name}-{env_type}-{spoke}-{region_abbr}-keyring" is the generated naming pattern.
+      #
+      key_ring_name: ""
+
+      ## (Optional) GCP KMS crypto key name.
+      # Omit this key to generate the name; "mongodbatlas-{org_unit}-{env_name}-{env_type}-{spoke}-{region_abbr}-key" is the generated naming pattern.
+      #
+      crypto_key_name: ""
+
+      ## (Optional) GCP region where the KMS key ring is created.
+      # Input format: GCP region string (e.g. "us-central1").
+      # Omit this key to use the GCP provider region; replace the blank scaffold placeholder if configuring encryption.
+      #
+      kms_location: ""
+
+      ## (Optional) KMS crypto key automatic rotation period in seconds (format: "{seconds}s").
+      # Valid range: 86400s (1 day) to 31536000s (1 year).
+      # Default: "7776000s" (90 days).
+      #
+      rotation_period: "7776000s"
+  ```
+
+  Generated `terragrunt.hcl` for the default dependency choices
+  (with the module URL pointing to the chosen release):
 
   ```hcl
-  # terragrunt.hcl (generated by boilerplate)
-  terraform {
-    source = "git::https://github.com/cloudopsworks/terraform-module-mongoatlas-gcp-project.git?ref=v1.0.0"
-  }
+  ##
+  # (c) 2021-2026
+  #     Cloud Ops Works LLC - https://cloudops.works/
+  #     Find us on:
+  #       GitHub: https://github.com/cloudopsworks
+  #       WebSite: https://cloudops.works
+  #     Distributed Under Apache v2.0 License
+  #
 
   locals {
-    local_vars = yamldecode(file("${get_terragrunt_dir()}/inputs.yaml"))
+    local_vars  = yamldecode(file("./inputs.yaml"))
+    spoke_vars  = yamldecode(file(find_in_parent_folders("spoke-inputs.yaml")))
+    region_vars = yamldecode(file(find_in_parent_folders("region-inputs.yaml")))
+    env_vars    = yamldecode(file(find_in_parent_folders("env-inputs.yaml")))
+    global_vars = yamldecode(file(find_in_parent_folders("global-inputs.yaml")))
+
+    local_tags  = jsondecode(file("./local-tags.json"))
+    spoke_tags  = jsondecode(file(find_in_parent_folders("spoke-tags.json")))
+    region_tags = jsondecode(file(find_in_parent_folders("region-tags.json")))
+    env_tags    = jsondecode(file(find_in_parent_folders("env-tags.json")))
+    global_tags = jsondecode(file(find_in_parent_folders("global-tags.json")))
+
+    tags = merge(
+      local.global_tags,
+      local.env_tags,
+      local.region_tags,
+      local.spoke_tags,
+      local.local_tags
+    )
+  }
+
+  include "root" {
+    path = find_in_parent_folders("root.hcl")
+  }
+
+  generate "provider-mongoatlas" {
+    path      = "provider-mongoatlas.g.tf"
+    if_exists = "overwrite_terragrunt"
+    contents  = <<EOF
+  ##
+  # (c) 2021-2026
+  #     Cloud Ops Works LLC - https://cloudops.works/
+  #     Find us on:
+  #       GitHub: https://github.com/cloudopsworks
+  #       WebSite: https://cloudops.works
+  #     Distributed Under Apache v2.0 License
+  #
+
+  provider "mongodbatlas" {
+    assume_role {
+      role_arn     = "${local.global_vars.mongodb_atlas.secrets.sts_role_arn}"
+    }
+    aws_access_key_id     = "${get_env("AWS_ACCESS_KEY_ID", "")}"
+    aws_secret_access_key = "${get_env("AWS_SECRET_ACCESS_KEY", "")}"
+    aws_session_token     = "${get_env("AWS_SESSION_TOKEN", "")}"
+    secret_name           = "${local.global_vars.mongodb_atlas.secrets.name}"
+    region                = "${local.global_vars.mongodb_atlas.secrets.region}"
+    sts_endpoint          = "${local.global_vars.mongodb_atlas.secrets.sts_endpoint}"
+  }
+  EOF
+  }
+
+  terraform {
+    source = "github.com/cloudopsworks/terraform-module-mongoatlas-gcp-project?ref=vX.Y.Z"
   }
 
   inputs = {
-    # -- Supplied by the Terragrunt hierarchy (do NOT set in inputs.yaml) --
-    is_hub     = local.is_hub
-    spoke_def  = local.spoke_def
-    org        = local.org
-    extra_tags = local.extra_tags
-
-    # -- Module-specific inputs (set in inputs.yaml) --
-    name_prefix       = local.local_vars.name_prefix
-    name              = local.local_vars.name
-    organization_name = local.local_vars.organization_name
-    organization_id   = local.local_vars.organization_id
-    settings          = local.local_vars.settings
-    generate_import   = local.local_vars.generate_import
+    is_hub            = false
+    org               = local.env_vars.org
+    spoke_def         = local.spoke_vars.spoke
+    name_prefix       = try(local.local_vars.name_prefix, "")
+    name              = try(local.local_vars.name, "")
+    organization_name = try(local.local_vars.organization_name, "")
+    organization_id   = try(local.local_vars.organization_id, "")
+    settings          = try(local.local_vars.settings, {})
+    generate_import   = try(local.local_vars.generate_import, false)
+    extra_tags        = local.tags
   }
   ```
 
-  ### Minimal deployment (no encryption)
-
-  `inputs.yaml`:
-  ```yaml
-  organization_name: "my-atlas-org"
-
-  settings:
-    default_alerts_settings: true
-    collect_database_specifics_statistics_enabled: true
-    data_explorer_enabled: true
-    performance_advisor_enabled: true
-    schema_advisor_enabled: true
-    encryption_at_rest:
-      enabled: false
-  ```
-
-  ### Deployment with GCP KMS encryption at rest
-
-  `inputs.yaml`:
-  ```yaml
-  organization_name: "my-atlas-org"
-
-  settings:
-    default_alerts_settings: true
-    collect_database_specifics_statistics_enabled: true
-    data_explorer_enabled: true
-    performance_advisor_enabled: true
-    schema_advisor_enabled: true
-    encryption_at_rest:
-      enabled: true
-      kms_location: "us-central1"      # defaults to GCP provider region if omitted
-      rotation_period: "7776000s"      # 90 days
-  ```
-
-  ### Deployment with explicit project name and import block generation
-
-  `inputs.yaml`:
-  ```yaml
-  name: "my-custom-atlas-project"
-  organization_id: "64b1a2c3d4e5f60012345678"
-
-  generate_import: true
-
-  settings:
-    default_alerts_settings: true
-    encryption_at_rest:
-      enabled: false
-  ```
-
-# Example usage
 examples: |-
-  ## Full settings example
+  Use `project_id` for downstream Atlas modules. For encryption-enabled deployments, use `project_kms_crypto_key_id` and `project_kms_atlas_service_account` to identify the key and its Atlas principal.
 
-  The following `inputs.yaml` demonstrates all available `settings` keys:
-
-  ```yaml
-  name_prefix: "acme"
-  organization_name: "acme-atlas-org"
-
-  generate_import: false
-
-  settings:
-    # Project feature flags
-    default_alerts_settings: true                           # (Optional) Enable default Atlas alert policies. Default: true.
-    collect_database_specifics_statistics_enabled: true     # (Optional) Collect DB-specific stats. Default: true.
-    data_explorer_enabled: true                             # (Optional) Enable Data Explorer UI. Default: true.
-    extended_storage_sizes_enabled: false                   # (Optional) Allow extended storage sizes. Default: false.
-    performance_advisor_enabled: true                       # (Optional) Enable Performance Advisor. Default: true.
-    schema_advisor_enabled: true                            # (Optional) Enable Schema Advisor. Default: true.
-
-    # Backup compliance policy (see Atlas provider docs for full schema)
-    backup_compliance:
-      authorized_email: "dba@acme.com"
-      authorized_user_first_name: "John"
-      authorized_user_last_name: "Doe"
-      copy_protection_enabled: true
-      encryption_at_rest_enabled: true
-      pit_enabled: true
-      restore_window_days: 7
-
-    # Maintenance window
-    maintenance:
-      day_of_week: 7    # Sunday (1=Monday … 7=Sunday)
-      hour_of_day: 3    # 03:00 UTC
-
-    # IP access list entries
-    access_list:
-      - cidr_block: "10.0.0.0/8"
-        comment: "Internal VPC range"
-
-    # Custom alert configurations (Atlas alert shape)
-    alerts: []
-
-    # GCP KMS encryption at rest
-    encryption_at_rest:
-      enabled: true
-      key_ring_name: ""         # (Optional) Defaults to "mongodbatlas-{system_name}-keyring"
-      crypto_key_name: ""       # (Optional) Defaults to "mongodbatlas-{system_name}-key"
-      kms_location: ""          # (Optional) Defaults to GCP provider region
-      rotation_period: "7776000s"  # (Optional) Default: "7776000s" (90 days). Format: "{seconds}s"
-  ```
-
-# How to get started quickly
 quickstart: |-
-  ## Quick start
+  1. Check the Requirements section for supported versions.
+  2. Edit `inputs.yaml` and review the generated dependency paths in `terragrunt.hcl`.
+  3. Run `terragrunt plan` and review the changes before running `terragrunt apply`.
 
-  1. **Prerequisites**
-     - Terraform >= 1.7 or OpenTofu >= 1.7
-     - GCP project with Cloud KMS API enabled (if using encryption at rest)
-     - MongoDB Atlas API keys with Organization Owner role
-     - Terragrunt installed
-
-  2. **Initialize the module**
-     ```sh
-     make init/gcp
-     ```
-
-  3. **Create your `inputs.yaml`** from the `.boilerplate/inputs.yaml` template:
-     ```sh
-     cp .boilerplate/inputs.yaml ./my-deployment/inputs.yaml
-     ```
-     Edit `my-deployment/inputs.yaml` with your organization name and desired settings.
-
-  4. **Format and validate**
-     ```sh
-     make fmt
-     make lint
-     ```
-
-  5. **Deploy**
-     ```sh
-     cd my-deployment
-     terragrunt init
-     terragrunt plan
-     terragrunt apply
-     ```
-
-  6. **After the first apply** — if encryption at rest is enabled, note the output
-     `project_kms_atlas_service_account`. This is the GCP service account that Atlas uses to
-     access the KMS key. It should already have the required IAM binding applied by this module.
+  For module maintenance, use `tronador project fmt`, `tronador project lint`,
+  and `tronador readme build`. See the [legacy Make targets](docs/targets.md)
+  only when maintaining an older workflow.
 
 include:
-  - "docs/targets.md"
   - "docs/terraform.md"
 
 contributors:
