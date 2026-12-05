@@ -1,107 +1,241 @@
-# Module-specific configuration for terraform-module-mongoatlas-gcp-project
+##
+# (c) 2021-2026
+#     Cloud Ops Works LLC - https://cloudops.works/
+#     Find us on:
+#       GitHub: https://github.com/cloudopsworks
+#       WebSite: https://cloudops.works
+#     Distributed Under Apache v2.0 License
+#
+
+## Module inputs
+# This file supplies the unit-specific values used by terragrunt.hcl.
+# Terragrunt injects is_hub, org, spoke_def and extra_tags separately.
+# Uncomment only the settings you need.
+# Keep Atlas credentials out of this file. The generated Atlas provider reads the AWS Secrets Manager configuration
+# from mongodb_atlas.secrets in global-inputs.yaml and uses the ambient AWS credentials to access it.
+# For optional encryption, KMS location defaults to the Google provider region when kms_location is omitted. Enable the Cloud KMS API first.
+#
+
+## Module-specific configuration for terraform-module-mongoatlas-gcp-project
 # -----------------------------------------------------------------------
 # This file is loaded by terragrunt.hcl as `local.local_vars`.
 # Only include variables defined in variables-atlas.tf.
 # DO NOT include: is_hub, spoke_def, org, extra_tags — those are supplied
 # by the Terragrunt hierarchy automatically.
 # -----------------------------------------------------------------------
+#
 
-# (Optional) Prefix prepended to the auto-generated project name when `name` is not set.
+## (Optional) Prefix prepended to the auto-generated project name when `name` is not set.
 # The resolved project name becomes "{name_prefix}-{org_unit}-{env_name}-{env_type}-{region}".
 # Default: ""
+#
 name_prefix: ""
 
-# (Optional) Explicit name for the MongoDB Atlas project.
+## (Optional) Explicit name for the MongoDB Atlas project.
 # When set, overrides both `name_prefix` and the auto-generated name.
 # Default: "" (auto-generated from org context)
+#
 name: ""
 
-# (Optional) Name of the MongoDB Atlas organization used to look up the org ID.
+## (Optional) Name of the MongoDB Atlas organization used to look up the org ID.
 # Used when `organization_id` is not provided.
 # Default: ""
+#
 organization_name: ""
 
-# (Optional) Direct MongoDB Atlas organization ID (24-hex-char string, e.g. "64b1a2c3d4e5f60012345678").
+## (Optional) Direct MongoDB Atlas organization ID (24-hex-char string, e.g. "64b1a2c3d4e5f60012345678").
 # Takes precedence over `organization_name` lookup when both are set.
 # Default: ""
+#
 organization_id: ""
 
-# (Optional) Generate OpenTofu import blocks for existing Atlas resources.
+## (Optional) Generate OpenTofu import blocks for existing Atlas resources.
 # Set to true for brown-field adoption of pre-existing Atlas projects.
 # Default: false
+#
 generate_import: false
 
-# (Optional) Module settings controlling Atlas project features and GCP KMS encryption at rest.
+## (Optional) Module settings controlling Atlas project features and GCP KMS encryption at rest.
 # All keys are optional unless noted; omitted keys use Atlas/provider defaults.
+#
 settings:
-  # (Optional) Enable default Atlas alert policies for the project. Default: true.
+  ## (Optional) Enable default Atlas alert policies for the project. Omission leaves this setting to Atlas (module default: null).
+  #
   default_alerts_settings: true
 
-  # (Optional) Collect database-specific statistics (e.g. collection-level stats). Default: true.
+  ## (Optional) Collect database-specific statistics (e.g. collection-level stats). Omission leaves this setting to Atlas (module default: null).
+  #
   collect_database_specifics_statistics_enabled: true
 
-  # (Optional) Enable the Atlas Data Explorer UI for this project. Default: true.
+  ## (Optional) Enable the Atlas Data Explorer UI for this project. Omission leaves this setting to Atlas (module default: null).
+  #
   data_explorer_enabled: true
 
-  # (Optional) Allow cluster storage sizes beyond standard Atlas maximums. Default: false.
+  ## (Optional) Allow cluster storage sizes beyond standard Atlas maximums. Omission leaves this setting to Atlas (module default: null).
+  #
   extended_storage_sizes_enabled: false
 
-  # (Optional) Enable the Atlas Performance Advisor for query optimization suggestions. Default: true.
+  ## (Optional) Enable the Atlas Performance Advisor for query optimization suggestions. Omission leaves this setting to Atlas (module default: null).
+  #
   performance_advisor_enabled: true
 
-  # (Optional) Enable the Atlas Schema Advisor for schema improvement suggestions. Default: true.
+  ## (Optional) Enable the Atlas Schema Advisor for schema improvement suggestions. Omission leaves this setting to Atlas (module default: null).
+  #
   schema_advisor_enabled: true
 
-  # (Optional) Backup compliance policy for the project.
+  ## (Optional) Backup compliance policy for the project.
   # See https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/backup_compliance_policy
+  #
   # backup_compliance:
-  #   authorized_email: ""              # (Required) Email of the authorized user approving compliance changes.
-  #   authorized_user_first_name: ""    # (Required) First name of the authorized user.
-  #   authorized_user_last_name: ""     # (Required) Last name of the authorized user.
-  #   copy_protection_enabled: false    # (Optional) Prevent snapshot deletion. Default: false.
-  #   encryption_at_rest_enabled: false # (Optional) Require encryption at rest for all clusters. Default: false.
-  #   pit_enabled: false                # (Optional) Enable point-in-time restores. Default: false.
-  #   restore_window_days: 7            # (Optional) Number of days for point-in-time restore window. Default: 7.
+    # enabled: false                       # (Optional) Enforce backup compliance policy. Default: false.
+    # authorized_user:
+      # email: ""                          # (Required when enabled) Authorised user email address.
+      # first_name: ""                     # (Required when enabled) Authorised user first name.
+      # last_name: ""                      # (Required when enabled) Authorised user last name.
+    # copy_protection_enabled: false       # (Optional) Prevent backup copy deletion. Default: false.
+    # pit_enabled: false                   # (Optional) Enable Point-in-Time recovery. Default: false.
+    # encryption_at_rest_enabled: false    # (Optional) Require all backups to be encrypted. Default: false.
+    # restore_window_days: 7               # (Optional) Restore window in days. Default: 7.
+    # hourly:
+      # interval: 6                        # (Optional) Snapshot every N hours (1,2,4,6,8,12). Default: 1.
+      # retention_unit: "days"             # (Optional) Retention unit. Values: "days". Default: "days".
+      # retention_value: 2                 # (Optional) Number of units to retain. Default: 1.
+    # daily:
+      # interval: 1                        # (Optional) Must be 1. Default: 1.
+      # retention_unit: "days"             # (Optional) Retention unit. Values: "days". Default: "days".
+      # retention_value: 7                 # (Optional) Number of units to retain. Default: 7.
+    # weekly:
+      # interval: 6                        # (Optional) Day of week (1=Sunday … 7=Saturday). Default: 1.
+      # retention_unit: "weeks"            # (Optional) Retention unit. Values: "weeks". Default: "weeks".
+      # retention_value: 4                 # (Optional) Number of units to retain. Default: 4.
+    # monthly:
+      # interval: 28                       # (Optional) Day of month (1–28). Default: 1.
+      # retention_unit: "months"           # (Optional) Retention unit. Values: "months". Default: "months".
+      # retention_value: 12                # (Optional) Number of units to retain. Default: 12.
+    # yearly:
+      # interval: 1                        # (Optional) Month of year (1–12). Default: 1.
+      # retention_unit: "years"            # (Optional) Retention unit. Values: "years". Default: "years".
+      # retention_value: 2                 # (Optional) Number of units to retain. Default: 2.
+    # on_demand:
+      # interval: 0                        # (Optional) Must be 0. Default: 1.
+      # retention_unit: "days"             # (Optional) Retention unit. Values: "days". Default: "days".
+      # retention_value: 7                 # (Optional) Number of units to retain. Default: 7.
 
-  # (Optional) Maintenance window configuration.
+  ## (Optional) Maintenance window configuration.
   # See https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/maintenance_window
+  #
   # maintenance:
-  #   day_of_week: 7   # (Optional) Day of week for maintenance (1=Monday … 7=Sunday). Default: 7 (Sunday).
-  #   hour_of_day: 3   # (Optional) Hour of day UTC for maintenance start (0-23). Default: 3.
+    # day_of_week: 7   # (Optional) Day of week for maintenance (1=Monday … 7=Sunday). Default: 7 (Sunday).
+    # hour_of_day: 3   # (Optional) Hour of day UTC for maintenance start (0-23). Default: 3.
 
-  # (Optional) IP access list entries for the Atlas project.
+  ## (Optional) IP access list entries for the Atlas project.
   # See https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/project_ip_access_list
+  #
   # access_list:
-  #   - cidr_block: "10.0.0.0/8"    # (Optional) CIDR block to allow. Mutually exclusive with ip_address.
-  #     ip_address: ""               # (Optional) Single IP address to allow. Mutually exclusive with cidr_block.
-  #     comment: ""                  # (Optional) Human-readable description for this entry.
+    # - cidr_block: "10.0.0.0/8"    # (Optional) CIDR block to allow. Mutually exclusive with ip_address.
+      # ip_address: ""               # (Optional) Single IP address to allow. Mutually exclusive with cidr_block.
+      # comment: ""                  # (Optional) Human-readable description for this entry.
 
-  # (Optional) Custom Atlas alert configurations.
+  ## (Optional) Custom Atlas alert configurations.
   # See https://registry.terraform.io/providers/mongodb/mongodbatlas/latest/docs/resources/alert_configuration
-  # alerts: []
+  #
+  # alerts:
+    # - event_type: "REPLICATION_OPLOG_WINDOW_RUNNING_OUT"  # (Required) Atlas event type identifier.
+      # enabled: true                                        # (Optional) Enable this alert. Default: true.
+      # notifications:
+        # - type_name: "GROUP"                              # (Required) Notification target type.
+  #
+  ## Values: EMAIL, SMS, GROUP, ORG, TEAM, SLACK,
+  # DATADOG, OPS_GENIE, VICTOR_OPS,
+  # WEBHOOK, MICROSOFT_TEAMS, PAGER_DUTY.
+  #
+          # roles: ["GROUP_OWNER"]                          # (Optional) Project roles to notify.
+          # interval_min: 60                                # (Optional) Re-notification interval (minutes).
+          # delay_min: 0                                    # (Optional) Delay before first notification (minutes).
+          # email_enabled: true                             # (Optional) Send email. Required for PROJECT_OWNER type.
+  #
+  ## Slack-specific:
+  #
+          # api_token: ""                                 # (Optional) Slack API token. Required for SLACK type.
+          # channel_name: ""                              # (Optional) Slack channel. Required for SLACK type.
+  #
+  ## Datadog-specific:
+  #
+          # datadog_api_key: ""                           # (Optional) Datadog API key. Required for DATADOG type.
+          # datadog_region: "US"                          # (Optional) Values: "US", "EU". Required for DATADOG type.
+  #
+  ## PagerDuty-specific:
+  #
+          # service_key: ""                               # (Optional) Service key. Required for PAGER_DUTY type.
+  #
+  ## OpsGenie-specific:
+  #
+          # ops_genie_api_key: ""                         # (Optional) API key. Required for OPS_GENIE type.
+          # ops_genie_region: "US"                        # (Optional) Values: "US", "EU".
+  #
+  ## VictorOps-specific:
+  #
+          # victor_ops_api_key: ""                        # (Optional) API key. Required for VICTOR_OPS type.
+          # victor_ops_routing_key: ""                    # (Optional) Routing key.
+  #
+  ## Webhook-specific:
+  #
+          # webhook_url: ""                               # (Optional) Webhook URL. Required for WEBHOOK type.
+          # webhook_secret: ""                            # (Optional) HMAC secret. Required for WEBHOOK type.
+  #
+  ## Microsoft Teams-specific:
+  #
+          # microsoft_teams_webhook_url: ""               # (Optional) Webhook URL. Required for MICROSOFT_TEAMS type.
+      # threshold_config:
+        # operator: "LESS_THAN"                            # (Optional) Values: GREATER_THAN, LESS_THAN.
+        # threshold: 1                                     # (Optional) Numeric threshold value.
+        # units: "HOURS"                                   # (Optional) Threshold units (e.g. HOURS, DAYS, MEGABYTES).
+      # metric_threshold_config:                         # Use instead of threshold_config for metric-based alerts.
+        # metric_name: ""                                # (Optional) Atlas metric name.
+        # operator: "GREATER_THAN"                       # (Optional) Values: GREATER_THAN, LESS_THAN.
+        # threshold: 0                                   # (Optional) Numeric threshold.
+        # units: ""                                      # (Optional) Metric units.
+        # mode: "AVERAGE"                                # (Optional) Values: AVERAGE, TOTAL, MAXIMUM, MINIMUM.
+      # matchers:
+        # - field_name: "TYPE_NAME"                      # (Optional) Values: TYPE_NAME, HOSTNAME, PORT,
+  #
+  ## #   HOSTNAME_AND_PORT, REPLICA_SET_NAME,
+  # #   SHARD_NAME, CLUSTER_NAME.
+  #
+          # operator: "EQUALS"                           # (Optional) Values: EQUALS, NOT_EQUALS, CONTAINS,
+  #
+  ## #   NOT_CONTAINS, STARTS_WITH, ENDS_WITH, REGEX.
+  #
+          # value: ""                                    # (Optional) Value to match.
 
-  # (Optional) GCP Cloud KMS encryption at rest configuration.
+  ## (Optional) GCP Cloud KMS encryption at rest configuration.
   # When enabled, a GCP KMS key ring and crypto key are created and linked to the Atlas project.
   # Note: The Atlas-generated GCP service account is automatically granted
-  #       roles/cloudkms.cryptoKeyEncrypterDecrypter on the created key.
+  # roles/cloudkms.cryptoKeyEncrypterDecrypter on the created key.
+  #
   encryption_at_rest:
-    # (Optional) Enable GCP KMS encryption at rest for this Atlas project. Default: false.
+    ## (Optional) Enable GCP KMS encryption at rest for this Atlas project. Default: false.
+    #
     enabled: false
 
-    # (Optional) GCP KMS key ring name.
-    # Default: "mongodbatlas-{org_unit}-{env_name}-{env_type}-{spoke}-{region_abbr}-keyring"
+    ## (Optional) GCP KMS key ring name.
+    # Omit this key to generate the name; "mongodbatlas-{org_unit}-{env_name}-{env_type}-{spoke}-{region_abbr}-keyring" is the generated naming pattern.
+    #
     key_ring_name: ""
 
-    # (Optional) GCP KMS crypto key name.
-    # Default: "mongodbatlas-{org_unit}-{env_name}-{env_type}-{spoke}-{region_abbr}-key"
+    ## (Optional) GCP KMS crypto key name.
+    # Omit this key to generate the name; "mongodbatlas-{org_unit}-{env_name}-{env_type}-{spoke}-{region_abbr}-key" is the generated naming pattern.
+    #
     crypto_key_name: ""
 
-    # (Optional) GCP region where the KMS key ring is created.
+    ## (Optional) GCP region where the KMS key ring is created.
     # Input format: GCP region string (e.g. "us-central1").
-    # Default: GCP provider region.
+    # Omit this key to use the GCP provider region; replace the blank scaffold placeholder if configuring encryption.
+    #
     kms_location: ""
 
-    # (Optional) KMS crypto key automatic rotation period in seconds (format: "{seconds}s").
+    ## (Optional) KMS crypto key automatic rotation period in seconds (format: "{seconds}s").
     # Valid range: 86400s (1 day) to 31536000s (1 year).
     # Default: "7776000s" (90 days).
+    #
     rotation_period: "7776000s"
